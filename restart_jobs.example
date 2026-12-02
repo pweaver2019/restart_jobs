@@ -1,0 +1,244 @@
+!
+!	To test RESTART_JOBS first create a file named SYS$LOGIN:TEST_RESTART_JOBS.COM that just does a
+!	SHOW TIME command then create a stopped batch queue then run restart_jobs passing the file
+!	restart_jobs.example as a parameter. Assuming that restart_jobs.exe and restart_jobs.example
+!	are both in your SYS$LOGIN directory then do these commands;
+!
+!	$ open/write test_restart_jobs sys$login:test_restart_jobs.com
+!	$ write test_restart_jobs "$ show time"
+!	$ write test_restart_jobs "$ show symbol/local p%"
+!	$ close test_restart_jobs
+!	$ initialize /queue stopped_batch_queue/batch
+!	$ ! no need to start the queue, so you can see the entries created
+!	$ mcr sys$login:restart_jobs sys$login:restart_jobs.example
+!	$ copy sys$login:test_restart_jobs.com sys$login:test_restart_jobs.com
+!	$ purge sys$login:test_restart_jobs.com
+!	$ mcr sys$login:restart_jobs sys$login:restart_jobs.example
+!
+!	You can look at the entries created with SHOW QUEUE STOPPED_BATCH_QUEUE/FULL/ALL, you can modify
+!	the job_name entries below and try different parameters.
+!	Once you are done simply DELETE/QUE STOPPED_BATCH_QUEUE and DELETE SYS$LOGIN:TEST_RESTART_JOBS.COM;*
+!
+!
+!	Each queue entry must start with the item code:
+!		JOB_NAME:		- The job name that will show in a SHOW QUEUE command, case insensitive, this
+!					  is the name we look for when deciding if we need to restart the job.
+!
+!
+!	You must specify these two input value item codes:
+!
+!		QUEUE:			- The queue that the job will be submitted to.
+!		FILE_SPECIFICATION:	- The file specification, any logical names will be translated within the
+!					  process that is running RESTART_JOBS.
+!
+!	All other values will be defaulted as defined in the manual for the system service sys$sndjbc unless they
+!	are specified in the job_name enties below.
+!
+!	There is a special item code the program allows named "RESTART_INVALID:." This code will allow a
+!	batch job to be deleted and resubmitted if the FID of the file in the queue is invalid. This can
+!	happen if a .COM file was submitted, then the .COM was modified and the original file purged away.
+!	Using this can open a security hole if there are scripts that run with elevated privileges that
+!	non-privileged users can modify. Using "RESTART_INVALID:" can be handy for scripts that are being modified
+!	frequently and get the "Error opening primary input file SYS$INPUT" error followed by "File not found"
+!	when the original file cannot be found.
+!
+!	The item code AFTER_TIME: can contain a valid VMS date or one of the following;
+!		TODAY - Today's date
+!		TOMORROW - Tomorrow's date (you probably do not want to use TOMORROW, use TODAY instead.
+!		LAST - Last calendar day of the month
+!		FIRST - First calendar day of the month
+!		MONTHxx - Where xx is a two digit day, so MONTH15 will be on the next 15th of a month
+!		SUNDAY
+!		MONDAY
+!		TUESDAY
+!		WEDNESDAY
+!		THURSDAY
+!		FRIDAY
+!		SATURDAY
+!		xSUNDAY - the x'th Sunday of the month
+!		xMONDAY - the x'th Monday of the month
+!		xTUESDAY - the x'th Tuesday of the month
+!		xWEDNESDAY - the x'th Wednesday of the month
+!		xTHURSDAY - the x'th Thursday of the month
+!		xFRIDAY - the x'th Friday of the month
+!		xSATURDAY - the x'th Saturday of the month
+!
+!	in each of these caes you can add a plus sign plus a time, so for example;
+!		FIRST+03:00 - will run at 3:00 AM on the first of the month
+!		TODAY+23:00 - will run at 11:00 PM today
+!		MONTH21+12:00 - will run at noon on the 21st of the month
+!		2TUESDAY+06:00 - will run at 6:00 on the second Tuesday of the month
+!
+!	This is also a special NOW time that must be followed by a relative time
+!		NOW+dddd hh:mm:ss.cc - run dddd hh:mm:ss.cc from now, NOW+0 00:10:00.00 will run in 10 minutes
+!
+!	If the AFTER_TIME has already passed then the job will be submitted for the next valid time. This is why
+!	I wrote you probably do not want to use TOMORROW, use TODAY instead. If you have an entry for TOMORROW+15:00
+!	and run this procedure at 13:00 then the job will be submitted for 3:00 PM tomorrow. But you will not get a run at 3:00
+!	today. So instead use TODAY+15:00, then if you run RESTART_JOBS at 14:00 the job will submit for today at 3:00, but
+!	if you run this procedure at 17:00 then the job will be submitted for tomorrow at 15:00. If you want something to run
+!	every day at 00:00 then use TOMORROW.
+!
+!	Note that if you use one of the PARAMETER_x items then any PARAMETER_x that was not specified will be NULL. So if you
+!	have an item PARAMETER_3: UPDATE then parameter 1 and parameter 2 will be NULL.
+!
+!	These are other valid items you can enter in this file;
+!	Item Name			Default if not specified       Submit Qualifier
+!	------------------------------  ------------------------------ ------------------------------
+!	ACCOUNT_NAME
+!	AFTER_TIME			NO_AFTER_TIME
+!	CHARACTERISTIC_NAME		NO_CHARACTERISTICS
+!	CHARACTERISTIC_NUMBER
+!	CLI				NO_CLI
+!	CPU_LIMIT			NO_CPU_LIMIT
+!	DELETE_FILE			NO_DELETE_FILE
+!	DOUBLE_SPACE			NO_DOUBLE_SPACE
+!	FILE_BURST			NO_FILE_BURST
+!	FILE_COPIES
+!	FILE_FLAG			NO_FILE_FLAG
+!	FILE_SETUP_MODULES		NO_FILE_SETUP_MODULES
+!	FILE_TRAILER			NO_FILE_TRAILER
+!	FIRST_PAGE			NO_FIRST_PAGE
+!	FORM_NAME
+!	FORM_NUMBER
+!	HOLD				NO_HOLD
+!	JOB_COPIES
+!	JOB_DEFAULT_RETAIN
+!	JOB_ERROR_RETAIN
+!	JOB_NAME
+!	JOB_RETAIN
+!	JOB_RETAIN_TIME
+!	LAST_PAGE			NO_LAST_PAGE
+!	LOG_DELETE			NO_LOG_DELETE		       /keep /nokeep
+!	LOG_QUEUE
+!	LOG_SPECIFICATION		NO_LOG_SPECIFICATION
+!	LOG_SPOOL			NO_LOG_SPOOL        	       /print /noprint
+!	LOWERCASE			NO_LOWERCASE
+!	NOTE				NO_NOTE
+!	NOTIFY				NO_NOTIFY
+!	OPERATOR_REQUEST		NO_OPERATOR_REQUEST
+!	PAGE_HEADER			NO_PAGE_HEADER
+!	PAGINATE			NO_PAGINATE
+!	PARAMETER_1 through 8		NO_PARAMETERS
+!	PASSALL				NO_PASSALL
+!	PRIORITY
+!	RAD				NO_RAD
+!	RESTART				NO_RESTART
+!	UIC
+!	USERNAME
+!	WSDEFAULT			NO_WSDEFAULT
+!	WSEXTENT			NO_WSEXTENT
+!	WSQUOTA				NO_WSQUOTA
+!	RESTART_INVALID                 not endabled                   Special function not in SUBMIT
+!
+!
+!
+!	This will submit a job that will run on the next Monday at 13:00, you run
+!	RESTART_JOBS on a Monday before 13:00 then this job will be submitted for
+!	13:00 that day. This entry will also not delete the log, it will not spool
+!	it to the printer and the username will be SYSTEM. There are three parameters
+!	being sent to the procedure.
+!
+!	The entry below will be the same as this SUBMIT command, except the submit command
+!	requires you to figure out what the date next Monday will be on.
+!	SUBMIT /JOB_NAME=MONDAY_1300 sys$login:TEST_RESTART_JOBS.COM /QUEUE=STOPPED_BATCH_QUEUE -
+!		/NOKEEP/NOPRINT/USER=SUSTEM/PARAMETER=("this is p1",,"this is p3") -
+!		/AFTER=somedate:13:00
+!
+job_name: monday_1300
+file_specification: sys$login:TEST_RESTART_JOBS.COM
+queue:  STOPPED_BATCH_QUEUE
+log_delete:
+no_log_spool:
+username: system
+PARAMETER_1: this is p1
+!	Since we do not have PARAMETER_2 then it will default to ""
+PARAMETER_3: this is p3
+after_time: monday+13:00
+note: This will run on Monday at 13:00, with P1, P2 will default to "" and P3.
+!
+!	This will run at 23:59 on the last calendar day of the month. The log will be sent to
+!	the queue SYS$PRINT (note that you must have a SYS$PRINT queue or a logical SYS$PRINT
+!	that points to a queue in order to use "log_queue: sys$print" - if you do not have a
+!	SYS$$PRINT then leave this commented out)
+!
+!	The entry below will be the same as this SUBMIT command, again you will have
+!	to figure out the last day of the month to use this command.
+!	SUBMIT /JOB_NAME=LAST_2359 sys$login:TEST_RESTART_JOBS.COM /QUEUE=STOPPED_BATCH_QUEUE -
+!		/AFTER=somedate:23:59/PRINTER=SYS$PRINT
+!
+job_name: last_2359
+file_specification: sys$login:TEST_RESTART_JOBS.COM
+queue:  STOPPED_BATCH_QUEUE
+after_time: last+23:59
+! log_queue: sys$print
+note: This will run at 23:59 on the last day of the current month
+!
+!	This will run at 6:00 on the first calendar day of the month
+!
+!	SUBMIT/JOB_NAME=first_0600 sys$login:TEST_RESTART_JOBS.COM /QUEUE=STOPPED_BATCH_QUEUE -
+!		/AFTER=somedate:06:00/noprint
+!
+job_name: first_0600
+file_specification: sys$login:TEST_RESTART_JOBS.COM
+queue:  STOPPED_BATCH_QUEUE
+after_time: first+06:00
+no_log_spool:
+note: This will run at 6:00 on the first day of the month, if submitted after 6:00 on the first then it will be next month, if we are past 6:00 on the first it will run next month
+!
+!	This will run at 02:00 on the 3rd Saturday of the month
+!
+job_name: 3rdsat0200
+file_specification: sys$login:TEST_RESTART_JOBS.COM
+queue:  STOPPED_BATCH_QUEUE
+after_time: 3saturday+02:00
+no_log_spool:
+note: This will run at 2:00 on the 3rd Saturday, either this month or next depending on when the program was run.
+!
+!	This will run at 3:00 on the 2nd Tuesday of the month
+!
+job_name: 2ndtues0300
+file_specification: sys$login:TEST_RESTART_JOBS.COM
+queue:  STOPPED_BATCH_QUEUE
+after_time: 2tuesday+03:00
+no_log_spool:
+note: This will run at 3:00 on the 2nd Saturday, either this month or next depending on when the program was run.
+!
+!	This will run at 09:00 on the 1st Monday of the month
+!
+job_name: 1stmon0900
+file_specification: sys$login:TEST_RESTART_JOBS.COM
+queue:  STOPPED_BATCH_QUEUE
+after_time: 1monday+09:00
+PARAMETER_1: this will run on the 1st Monday of the month at 9AM
+no_log_spool:
+note: This will run at 09:00 on the 1st Monday, either this month or next depending on when the program was run.
+!
+!	This will run at 09:00 on the 15th day of the month
+!
+job_name: 15thmonth0900
+file_specification: sys$login:TEST_RESTART_JOBS.COM
+queue:  STOPPED_BATCH_QUEUE
+after_time: month15+21:00
+no_log_spool:
+!
+!	This will run at 11:00 on the 3rd day of the month
+!
+job_name: 03rdmonth0900
+file_specification: sys$login:TEST_RESTART_JOBS.COM
+queue:  STOPPED_BATCH_QUEUE
+after_time: month03+11:00
+PARAMETER_1: this will run on the 3rd day of the month
+no_log_spool:
+restart_invalid:
+!
+!	This will run one hour from now, it will not keep the log file
+!
+job_name: plus1hour
+file_specification: sys$login:TEST_RESTART_JOBS.COM
+queue:  STOPPED_BATCH_QUEUE
+after_time: now+0 01:00:00.00
+no_log_spool:
+log_delete:
+note: This will run one hour from now, it will not keep the log file
+!
